@@ -7,14 +7,14 @@ const { pipeline } = require('stream/promises')
 const { currentSignal, throwIfCancelled, isCancel } = require('./tasks')
 const { t } = require('./i18n')
 
-const UA = 'Axolaunch/1.2.1 (minecraft launcher)'
-const STALL_MS = 30000 // РµСЃР»Рё 30 СЃ РЅРµ РїСЂРёС€Р»Рѕ РЅРё Р±Р°Р№С‚Р° вЂ” СЃРѕРµРґРёРЅРµРЅРёРµ СЃС‡РёС‚Р°РµРј Р·Р°РІРёСЃС€РёРј
+const UA = 'Axolaunch/1.3.0 (minecraft launcher)'
+const STALL_MS = 30000 // если 30 с не пришло ни байта — соединение считаем зависшим
 
-/** fetch, РєРѕС‚РѕСЂС‹Р№ РѕС‚РјРµРЅСЏРµС‚СЃСЏ Р·Р°РґР°С‡РµР№ Рё РѕР±СЂС‹РІР°РµС‚СЃСЏ РїСЂРё Р·Р°РІРёСЃР°РЅРёРё (Р±РµР· РґР°РЅРЅС‹С… STALL_MS) */
+/** fetch, который отменяется задачей и обрывается при зависании (без данных STALL_MS) */
 function watchdog(outer) {
   const ctrl = new AbortController()
   let timer
-  const kick = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(Object.assign(new Error(t('РЎРµСЂРІРµСЂ РЅРµ РѕС‚РІРµС‡Р°РµС‚')), { stalled: true })), STALL_MS) }
+  const kick = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(Object.assign(new Error(t('Сервер не отвечает')), { stalled: true })), STALL_MS) }
   const onOuter = () => ctrl.abort(outer.reason)
   if (outer) { if (outer.aborted) ctrl.abort(outer.reason); else outer.addEventListener('abort', onOuter, { once: true }) }
   kick()
@@ -63,7 +63,7 @@ async function hashFile(file, algo = 'sha1') {
   return h.digest('hex')
 }
 
-/** РЎРєР°С‡РёРІР°РµС‚ С„Р°Р№Р». sha1 вЂ” РѕРїС†РёРѕРЅР°Р»СЊРЅР°СЏ РїСЂРѕРІРµСЂРєР°. onProgress(received, total) */
+/** Скачивает файл. sha1 — опциональная проверка. onProgress(received, total) */
 async function download(url, dest, { sha1, sha512, onProgress, signal } = {}) {
   const outer = signal || currentSignal()
   throwIfCancelled(outer)
@@ -83,15 +83,15 @@ async function download(url, dest, { sha1, sha512, onProgress, signal } = {}) {
         const body = Readable.fromWeb(res.body)
         body.on('data', c => { wd.kick(); received += c.length; onProgress?.(received, total) })
         await pipeline(body, fs.createWriteStream(tmp), { signal: wd.signal })
-        if (sha1 && (await hashFile(tmp, 'sha1')) !== sha1) throw new Error(t('РќРµРІРµСЂРЅР°СЏ РєРѕРЅС‚СЂРѕР»СЊРЅР°СЏ СЃСѓРјРјР°: {f}', { f: path.basename(dest) }))
-        if (sha512 && (await hashFile(tmp, 'sha512')) !== sha512) throw new Error(t('РќРµРІРµСЂРЅР°СЏ РєРѕРЅС‚СЂРѕР»СЊРЅР°СЏ СЃСѓРјРјР°: {f}', { f: path.basename(dest) }))
+        if (sha1 && (await hashFile(tmp, 'sha1')) !== sha1) throw new Error(t('Неверная контрольная сумма: {f}', { f: path.basename(dest) }))
+        if (sha512 && (await hashFile(tmp, 'sha512')) !== sha512) throw new Error(t('Неверная контрольная сумма: {f}', { f: path.basename(dest) }))
         fs.renameSync(tmp, dest)
         return dest
       } catch (e) {
         lastErr = e
         try { fs.unlinkSync(tmp) } catch {}
         if (outer?.aborted) throw outer.reason || e
-        if (e.status === 404 || e.status === 403) break // СЌС‚РѕС‚ Р°РґСЂРµСЃ РЅРµ РѕР¶РёРІС‘С‚ вЂ” РїСЂРѕР±СѓРµРј СЃР»РµРґСѓСЋС‰РёР№
+        if (e.status === 404 || e.status === 403) break // этот адрес не оживёт — пробуем следующий
       } finally {
         wd.stop()
       }
@@ -99,10 +99,10 @@ async function download(url, dest, { sha1, sha512, onProgress, signal } = {}) {
     if (lastErr?.status === 404 && attempt >= 1) break
     await sleep(700 * (attempt + 1), outer)
   }
-  throw new Error(t('РќРµ СѓРґР°Р»РѕСЃСЊ СЃРєР°С‡Р°С‚СЊ {f}: {err}', { f: path.basename(dest), err: lastErr?.message || '?' }))
+  throw new Error(t('Не удалось скачать {f}: {err}', { f: path.basename(dest), err: lastErr?.message || '?' }))
 }
 
-/** РџР°СѓР·Р°, РїСЂРµСЂС‹РІР°РµРјР°СЏ РѕС‚РјРµРЅРѕР№ Р·Р°РґР°С‡Рё */
+/** Пауза, прерываемая отменой задачи */
 function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason)
@@ -112,7 +112,7 @@ function sleep(ms, signal) {
   })
 }
 
-/** РџР°СЂР°Р»Р»РµР»СЊРЅР°СЏ РѕР±СЂР°Р±РѕС‚РєР° СЃ Р»РёРјРёС‚РѕРј; РїСЂРё РїРµСЂРІРѕР№ РѕС€РёР±РєРµ РёР»Рё РѕС‚РјРµРЅРµ РЅРѕРІС‹Рµ СЌР»РµРјРµРЅС‚С‹ РЅРµ Р±РµСЂСѓС‚СЃСЏ */
+/** Параллельная обработка с лимитом; при первой ошибке или отмене новые элементы не берутся */
 async function pool(items, limit, fn) {
   const results = new Array(items.length)
   const signal = currentSignal()
@@ -124,7 +124,7 @@ async function pool(items, limit, fn) {
       try { results[idx] = await fn(items[idx], idx) } catch (e) { failed = true; throw e }
     }
   })
-  // Р¶РґС‘Рј РІСЃРµ РїРѕС‚РѕРєРё (С‡С‚РѕР±С‹ РЅРё РѕРґРёРЅ С„Р°Р№Р» РЅРµ РѕСЃС‚Р°Р»СЃСЏ РѕС‚РєСЂС‹С‚С‹Рј), Р·Р°С‚РµРј РїСЂРѕР±СЂР°СЃС‹РІР°РµРј РїРµСЂРІСѓСЋ РѕС€РёР±РєСѓ
+  // ждём все потоки (чтобы ни один файл не остался открытым), затем пробрасываем первую ошибку
   const settled = await Promise.allSettled(workers)
   const bad = settled.find(r => r.status === 'rejected')
   if (bad) throw bad.reason

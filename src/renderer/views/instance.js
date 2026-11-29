@@ -30,6 +30,7 @@ registerView('instance', async (el, params) => {
         <div class="row">
           <button class="btn ${run ? 'stop' : 'play'}" id="ih-play" style="height:44px;padding:0 24px" ${tk ? 'disabled' : ''}>${icon(run ? 'stop' : 'play')}${run ? t('Остановить') : tk ? t('Установка…') : t('Играть')}</button>
           <button class="btn icon" id="ih-folder" data-tip="${t('Открыть папку')}" style="height:44px;width:44px">${icon('folder')}</button>
+          <button class="btn icon" id="ih-share" data-tip="${t('Поделиться кодом')}" style="height:44px;width:44px">${icon('share')}</button>
           <button class="btn icon" id="ih-export" data-tip="${t('Экспорт .mrpack')}" style="height:44px;width:44px">${icon('upload')}</button>
           <button class="btn icon" id="ih-more" style="height:44px;width:44px">${icon('more')}</button>
         </div>
@@ -48,6 +49,7 @@ registerView('instance', async (el, params) => {
     $('#ih-play', el).onclick = () => play(inst.id)
     $('#ih-folder', el).onclick = () => call('instances:openFolder', inst.id)
     $('#ih-export', el).onclick = () => exportDialog(inst.id)
+    $('#ih-share', el).onclick = () => import('../sharing.js').then(m => m.shareDialog(inst.id))
     $('#ih-more', el).onclick = e => { const r = e.currentTarget.getBoundingClientRect(); instanceMenu(r.left - 160, r.bottom + 6, inst) }
     $('#ih-icon', el).onclick = e => {
       const r = e.currentTarget.getBoundingClientRect()

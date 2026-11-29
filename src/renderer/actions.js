@@ -20,6 +20,7 @@ export function instanceMenu(x, y, inst) {
     '-',
     { icon: 'folder', label: t('Открыть папку'), action: () => call('instances:openFolder', inst.id) },
     { icon: 'copy', label: t('Дублировать'), action: async () => { await call('instances:duplicate', inst.id); await refreshInstances(); render(); toast(t('Сборка скопирована'), '', 'success') } },
+    { icon: 'share', label: t('Поделиться кодом'), action: () => import('./sharing.js').then(m => m.shareDialog(inst.id)) },
     { icon: 'upload', label: t('Экспорт в .mrpack'), action: () => exportDialog(inst.id) },
     { icon: 'refresh', label: t('Переустановить файлы игры'), action: () => call('instances:repair', inst.id).catch(errToast) },
     '-',
@@ -55,7 +56,7 @@ export async function openCreate(preset = {}) {
   const { el, close } = modal({
     title: t('Новая сборка'), wide: true,
     body: `
-      <div class="tabs" style="margin-bottom:4px"><button class="tab active" data-mode="new">${icon('plus')}${t('Создать')}</button><button class="tab" data-mode="import">${icon('download')}${t('Импорт .mrpack')}</button><button class="tab" data-mode="browse">${icon('compass')}${t('Готовые сборки')}</button></div>
+      <div class="tabs" style="margin-bottom:4px"><button class="tab active" data-mode="new">${icon('plus')}${t('Создать')}</button><button class="tab" data-mode="import">${icon('download')}${t('Импорт .mrpack')}</button><button class="tab" data-mode="code">${icon('share')}${t('По коду')}</button><button class="tab" data-mode="launchers">${icon('importIc')}${t('Из другого лаунчера')}</button><button class="tab" data-mode="browse">${icon('compass')}${t('Готовые сборки')}</button></div>
       <div data-pane="new" class="col" style="gap:14px">
         <div class="row" style="gap:14px;align-items:flex-start">
           <div class="col" style="gap:6px;align-items:center"><div id="ci-preview"></div></div>
@@ -83,6 +84,14 @@ export async function openCreate(preset = {}) {
           <button class="btn primary" id="ci-pick">${icon('folder')}${t('Выбрать файл')}</button>
         </div>
       </div>
+      <div data-pane="code" class="col" hidden>
+        <p class="muted" style="margin:0">${t('Друг поделился сборкой? Вставьте код или ссылку — моды скачаются сами.')}</p>
+        <button class="btn primary" id="ci-code">${icon('share')}${t('Ввести код')}</button>
+      </div>
+      <div data-pane="launchers" class="col" hidden>
+        <p class="muted" style="margin:0">${t('Перенесите сборки из Modrinth App, CurseForge, Prism Launcher, официального лаунчера или TLauncher вместе с модами и настройками.')}</p>
+        <button class="btn primary" id="ci-launchers">${icon('importIc')}${t('Найти сборки')}</button>
+      </div>
       <div data-pane="browse" class="col" hidden>
         <p class="muted" style="margin:0">${t('Тысячи готовых сборок с Modrinth устанавливаются в один клик.')}</p>
         <button class="btn primary" id="ci-browse">${icon('compass')}${t('Открыть каталог сборок')}</button>
@@ -101,6 +110,8 @@ export async function openCreate(preset = {}) {
     el.querySelector('#ci-create').hidden = b.dataset.mode !== 'new'
   })
   el.querySelector('#ci-pick').onclick = async () => { close(); await importMrpack() }
+  el.querySelector('#ci-code').onclick = () => { close(); import('./sharing.js').then(m => m.importCodeDialog()) }
+  el.querySelector('#ci-launchers').onclick = () => { close(); import('./sharing.js').then(m => m.importLaunchersDialog()) }
   el.querySelector('#ci-browse').onclick = () => { close(); navigate('discover', { type: 'modpack' }) }
   const drop = el.querySelector('#ci-drop')
   drop.ondragover = e => { e.preventDefault(); drop.style.borderColor = 'var(--accent)' }

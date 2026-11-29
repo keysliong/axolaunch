@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сборка для Axolaunch</title>
+<meta name="description" content="Сборка Minecraft, которой с вами поделились через Axolaunch. Откройте её в лаунчере — все моды скачаются сами.">
+<meta property="og:title" content="Сборка Minecraft для Axolaunch">
+<meta property="og:description" content="Откройте в Axolaunch — все моды скачаются сами.">
+<meta property="og:image" content="https://keysliong.github.io/axolaunch/icon.png">
+<meta name="theme-color" content="#0b0912">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../icon.png">
+<style>
+@font-face { font-family: Manrope; src: url(../fonts/manrope-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; unicode-range: U+0000-00FF, U+2000-206F, U+20AC; }
+@font-face { font-family: Manrope; src: url(../fonts/manrope-cyrillic-wght-normal.woff2) format('woff2'); font-weight: 200 800; unicode-range: U+0400-04FF; }
+:root { --bg: #0b0912; --card: #17131f; --line: #ffffff14; --text: #efeaf7; --muted: #a59cb8; --pink: #ff5dbd; --violet: #dc51ff; --indigo: #8d6bff; --green: #2fe08a;
+  --grad: linear-gradient(120deg, var(--pink), var(--violet) 50%, var(--indigo)); }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 16px/1.55 Manrope, 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.glow { position: fixed; inset: 0; pointer-events: none; z-index: -1; background: radial-gradient(700px 500px at 85% -10%, #dc51ff26, transparent 70%), radial-gradient(700px 500px at -10% 40%, #ff5dbd1c, transparent 70%); }
+main { width: min(720px, 100% - 32px); margin: 0 auto; padding: 48px 0 60px; }
+.top { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 800; margin-bottom: 36px; }
+.top img { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 0 16px #dc51ff55; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 28px; }
+.kicker { color: var(--muted); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+h1 { margin: 6px 0 4px; font-size: clamp(28px, 6vw, 40px); line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 22px; }
+.chip { padding: 5px 12px; border-radius: 99px; background: #ffffff0d; border: 1px solid var(--line); font-weight: 700; font-size: 13.5px; }
+.chip.g { color: var(--green); }
+.btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 22px; border-radius: 14px; font: 800 15.5px Manrope, sans-serif; text-decoration: none; border: 0; cursor: pointer; color: var(--text); transition: transform .15s; }
+.btn svg { width: 19px; height: 19px; }
+.btn.main { background: var(--grad); color: #fff; box-shadow: 0 10px 30px #dc51ff44; }
+.btn.main:hover { transform: translateY(-2px); }
+.btn.ghost { background: #ffffff0d; border: 1px solid var(--line); }
+.btn.ghost:hover { background: #ffffff17; }
+.hint { color: var(--muted); font-size: 14px; margin: 16px 0 0; }
+h2 { font-size: 18px; margin: 30px 0 12px; }
+.mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.mod { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #ffffff08; border: 1px solid var(--line); text-decoration: none; color: var(--text); min-width: 0; }
+.mod:hover { border-color: #dc51ff66; }
+.mod img, .mod .ph { width: 34px; height: 34px; border-radius: 8px; flex: none; background: #ffffff10; object-fit: cover; }
+.mod span { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.err { text-align: center; padding: 40px 20px; }
+.err p { color: var(--muted); }
+.steps { color: var(--muted); font-size: 14px; padding-left: 20px; margin: 10px 0 0; }
+footer { margin-top: 30px; color: var(--muted); font-size: 13px; text-align: center; }
+footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<main>
+  <a class="top" href="../"><img src="../icon.png" alt="">Axolaunch</a>
+  <div id="app" class="card"><p class="kicker">Загрузка…</p></div>
+  <footer>Axolaunch — бесплатный лаунчер Minecraft с открытым кодом · <a href="../">Сайт</a> · <a href="https://github.com/keysliong/axolaunch">GitHub</a></footer>
+</main>
+<script>
+// Код сборки стоит после «#» и никуда не отправляется — страница разбирает его прямо в браузере
+const LOADERS = { v: 'Vanilla', f: 'Fabric', q: 'Quilt', F: 'Forge', n: 'NeoForge' }
+const app = document.getElementById('app')
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
+const I = { play: ic('<path d="m6 3 14 9-14 9z"/>'), dl: ic('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'), copy: ic('<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>') }
+
+async function decode(code) {
+  const b64 = code.slice(5).replace(/-/g, '+').replace(/_/g, '/')
+  const bin = Uint8Array.from(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)), c => c.charCodeAt(0))
+  const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+  return JSON.parse(await new Response(stream).text())
+}
+
+async function main() {
+  const code = decodeURIComponent(location.hash.slice(1)).trim()
+  if (!code.startsWith('AXO1-')) return fail('Ссылка неполная', 'Попросите друга скопировать ссылку целиком — она должна заканчиваться длинным кодом после «#».')
+  let d
+  try { d = await decode(code) } catch { return fail('Код повреждён', 'Похоже, ссылка обрезалась при копировании. Попросите прислать её ещё раз.') }
+  document.title = `${d.n} — сборка для Axolaunch`
+  const count = (d.m || []).length + (d.c || []).length
+  app.innerHTML = `
+    <div class="kicker">С вами поделились сборкой</div>
+    <h1>${esc(d.n)}</h1>
+    <div class="meta"><span class="chip">${esc(LOADERS[d.l] || 'Vanilla')} ${esc(d.v)}</span><span class="chip g">${count} модов и ресурсов</span></div>
+    <div class="btns">
+      <a class="btn main" href="axolaunch://i/${esc(code)}">${I.play}Открыть в Axolaunch</a>
+      <a class="btn ghost" id="dl" href="https://github.com/keysliong/axolaunch/releases/latest">${I.dl}Скачать Axolaunch</a>
+      <button class="btn ghost" id="cp">${I.copy}Скопировать код</button>
+    </div>
+    <p class="hint">Нет Axolaunch? Скачайте его, затем нажмите «Открыть в Axolaunch» ещё раз — или в лаунчере выберите «Новая сборка» → «По коду» и вставьте код.</p>
+    <div id="mods"></div>`
+  document.getElementById('cp').onclick = async e => { await navigator.clipboard.writeText(code); e.currentTarget.lastChild.textContent = 'Скопировано!' }
+  // прямая ссылка на установщик
+  fetch('https://api.github.com/repos/keysliong/axolaunch/releases/latest').then(r => r.json()).then(r => {
+    const a = (r.assets || []).find(x => /setup.*\.exe$/i.test(x.name)); if (a) document.getElementById('dl').href = a.browser_download_url
+  }).catch(() => {})
+  // названия и иконки модов с Modrinth
+  if (d.m?.length) {
+    try {
+      const vers = await (await fetch(`https://api.modrinth.com/v2/versions?ids=${encodeURIComponent(JSON.stringify(d.m.slice(0, 200)))}`)).json()
+      const projs = await (await fetch(`https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify([...new Set(vers.map(v => v.project_id))]))}`)).json()
+      projs.sort((a, b) => b.downloads - a.downloads)
+      document.getElementById('mods').innerHTML = `<h2>Что внутри</h2><div class="mods">${projs.map(p => `<a class="mod" href="https://modrinth.com/project/${esc(p.slug)}" target="_blank" rel="noopener">${p.icon_url ? `<img src="${esc(p.icon_url)}" alt="" loading="lazy">` : '<div class="ph"></div>'}<span>${esc(p.title)}</span></a>`).join('')}</div>`
+    } catch {}
+  }
+}
+function fail(title, text) {
+  app.innerHTML = `<div class="err"><h1>${esc(title)}</h1><p>${esc(text)}</p><a class="btn main" href="../">${I.dl}На сайт Axolaunch</a></div>`
+}
+main()
+</script>
+</body>
+</html>

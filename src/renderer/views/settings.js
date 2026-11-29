@@ -254,8 +254,15 @@ const SEC = {
         <h1>Axolaunch</h1>
         <p class="muted">${t('Версия {v}', { v: esc(info.version) })} · Electron ${esc(info.electron)}</p>
         <p class="muted" style="max-width:480px;margin:10px auto">${t('Лаунчер Minecraft с полной интеграцией Modrinth: все версии, Fabric, Quilt, Forge и NeoForge, сборки .mrpack и много аксолотлей.')}</p>
-        <div class="row" style="justify-content:center;margin-top:16px"><button class="btn" id="a-data">${icon('folder')}${t('Папка данных')}</button><button class="btn" data-ext="https://modrinth.com">${icon('globe')}Modrinth</button></div>
+        <div class="row" style="justify-content:center;margin-top:16px"><button class="btn primary" id="a-upd">${icon('refresh')}${t('Проверить обновления')}</button><button class="btn" id="a-data">${icon('folder')}${t('Папка данных')}</button><button class="btn" data-ext="https://modrinth.com">${icon('globe')}Modrinth</button></div>
         <p class="dim" style="font-size:12px;margin-top:20px">${t('Не является официальным продуктом Minecraft. Не одобрено Mojang или Microsoft.')}<br>${t('Данные:')} ${esc(info.dataDir)}</p>
+      </div>
+      <div class="card section"><h2 class="h-ic">${icon('sparkles')}${t('Обновления')}</h2>
+        ${toggleRow('a-auto', t('Проверять обновления при запуске'), t('Новая версия скачивается с GitHub и ставится по кнопке'), state.settings.autoUpdate !== false)}
+      </div>
+      <div class="card section"><h2 class="h-ic">${icon('discord')}Discord</h2>
+        ${toggleRow('a-rpc', t('Показывать игру в статусе Discord'), t('Друзья увидят сборку, версию и кнопку «Скачать Axolaunch»'), state.settings.discordRpc !== false)}
+        <div class="dim" style="font-size:12px" id="a-rpc-st"></div>
       </div>
       <div class="card"><h2>${t('Горячие клавиши')}</h2>
         <div class="col" style="gap:8px">
@@ -267,6 +274,19 @@ const SEC = {
         </div>
       </div>`
     $('#a-data', box).onclick = () => call('app:openData')
+    $('#a-upd', box).onclick = async e => {
+      const b = e.currentTarget; b.disabled = true
+      const { checkUpdate } = await import('../app.js')
+      await checkUpdate(true); b.disabled = false
+    }
+    $('#a-auto', box).onchange = e => set({ autoUpdate: e.target.checked })
+    const rpcSt = async () => {
+      const st = await call('discord:status').catch(() => null)
+      const el = $('#a-rpc-st', box); if (!el || !st) return
+      el.textContent = !st.enabled ? '' : !st.configured ? t('Статус Discord ещё не настроен в этой версии.') : st.connected ? '● ' + t('Подключено к Discord') : t('Discord не запущен — подключусь, когда он откроется')
+    }
+    $('#a-rpc', box).onchange = async e => { await set({ discordRpc: e.target.checked }); await call('discord:configure'); setTimeout(rpcSt, 1500) }
+    rpcSt()
     on(box, '[data-ext]', 'click', (_, b) => call('app:openExternal', b.dataset.ext))
   },
 }

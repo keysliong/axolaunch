@@ -13,8 +13,10 @@ import './views/discover.js'
 import './views/project.js'
 import './views/instance.js'
 import './views/settings.js'
+import './views/screenshots.js'
+import './views/skins.js'
 
-const TITLES = () => ({ home: t('Главная'), library: t('Библиотека'), discover: t('Каталог'), project: t('Проект'), instance: t('Сборка'), settings: t('Настройки') })
+const TITLES = () => ({ home: t('Главная'), library: t('Библиотека'), discover: t('Каталог'), project: t('Проект'), instance: t('Сборка'), settings: t('Настройки'), screenshots: t('Скриншоты'), skins: t('Скины') })
 
 function renderRail() {
   const r = state.route.name
@@ -26,6 +28,8 @@ function renderRail() {
     <button class="rail-btn ${r === 'home' ? 'active' : ''}" data-nav="home" data-tip="${t('Главная')}">${icon('home')}</button>
     <button class="rail-btn ${r === 'library' || r === 'instance' ? 'active' : ''}" data-nav="library" data-tip="${t('Библиотека')}">${icon('library')}</button>
     <button class="rail-btn ${r === 'discover' || r === 'project' ? 'active' : ''}" data-nav="discover" data-tip="${t('Каталог Modrinth')}">${icon('compass')}</button>
+    <button class="rail-btn ${r === 'skins' ? 'active' : ''}" data-nav="skins" data-tip="${t('Скины')}">${icon('shirt')}</button>
+    <button class="rail-btn ${r === 'screenshots' ? 'active' : ''}" data-nav="screenshots" data-tip="${t('Скриншоты')}">${icon('images')}</button>
     <div class="rail-sep"></div>
     ${recent.map(i => `<button class="rail-inst ${r === 'instance' && state.route.params.id === i.id ? 'active' : ''}" data-inst="${esc(i.id)}" data-tip="${esc(i.name)}">${instIcon(i)}</button>`).join('')}
     <button class="rail-btn" data-act="create" data-tip="${t('Новая сборка')}">${icon('plus')}</button>
@@ -166,6 +170,36 @@ window.axo.on('game:exit', ({ id, crashed, elapsed }) => {
 })
 window.axo.on('achievement', key => showAchievement(key))
 window.axo.on('open-file', f => importMrpack(f))
+window.axo.on('open-link', l => import('./sharing.js').then(m => m.importCodeDialog(l)))
+
+// ---------- обновления лаунчера ----------
+export async function checkUpdate(manual = false) {
+  let u
+  try { u = await call('update:check') } catch (e) { if (manual) errToast(e, t('Не удалось проверить обновления')); return null }
+  if (!u.available) { if (manual) toast(t('У вас последняя версия'), 'Axolaunch ' + u.current, 'success', 'checkCircle'); return u }
+  if (!manual && state.settings.skipVersion === u.version) return u
+  showUpdateBanner(u)
+  return u
+}
+function showUpdateBanner(u) {
+  document.querySelector('.update-banner')?.remove()
+  const b = document.createElement('div')
+  b.className = 'update-banner'
+  b.innerHTML = `<div class="ub-ic">${icon('sparkles')}</div><div class="grow"><b>${t('Вышла версия {v}', { v: esc(u.version) })}</b><div class="dim">${u.mode === 'dev' ? t('Режим разработки — откроется страница релиза') : t('Скачается и установится само, лаунчер перезапустится')}</div></div>
+    <button class="btn sm ghost" data-ub="notes">${t('Что нового')}</button><button class="btn sm ghost" data-ub="skip">${t('Позже')}</button><button class="btn sm primary" data-ub="go">${icon('download')}${t('Обновить')}</button>`
+  b.onclick = async e => {
+    const a = e.target.closest('[data-ub]')?.dataset.ub
+    if (a === 'notes') call('app:openExternal', u.url)
+    else if (a === 'skip') { b.remove(); call('settings:set', { skipVersion: u.version }).then(s => state.settings = s) }
+    else if (a === 'go') {
+      if (state.running.length) return toast(t('Сначала закройте игру'), t('Обновление перезапустит лаунчер'), 'error')
+      b.querySelector('[data-ub=go]').disabled = true
+      b.querySelector('[data-ub=go]').innerHTML = `<span class="spin"></span>${t('Скачивание…')}`
+      try { await call('update:install') } catch (er) { errToast(er, t('Обновление не удалось')); b.remove() }
+    }
+  }
+  document.body.append(b)
+}
 
 setInterval(() => {
   const el = $('#run-timer')
@@ -213,6 +247,9 @@ async function init() {
   await navigate('home', {}, { replace: true })
   const pending = await call('app:pendingFile')
   if (pending) importMrpack(pending)
+  const link = await call('app:pendingLink')
+  if (link) import('./sharing.js').then(m => m.importCodeDialog(link))
+  if (state.settings.autoUpdate !== false) setTimeout(() => checkUpdate(false), 4000)
 }
 init().catch(e => { console.error(e); document.body.innerHTML = `<pre style="padding:20px;color:#f66">${esc(e.stack || e)}</pre>` })
 

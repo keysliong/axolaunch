@@ -93,7 +93,7 @@ async function installProject(instId, id, opts = {}, ui, seen = new Set()) {
   const already = Object.entries(inst.content).find(([, c]) => c.projectId === 'cf:' + modId)
   if (already && !opts.force) return []
 
-  const file = await pickFile(inst, modId, type)
+  const file = opts.fileId ? (await cf(`/mods/${modId}/files/${opts.fileId}`)).data : await pickFile(inst, modId, type)
   if (!file) throw new Error(tr('«{name}» не поддерживает {loader} {v}', { name: m.name, loader: inst.loader, v: inst.mcVersion }))
   if (!file.downloadUrl) throw Object.assign(new Error(tr('Автор «{name}» запретил скачивание через сторонние лаунчеры — скачайте файл на сайте CurseForge', { name: m.name })), { url: m.links?.websiteUrl })
 
@@ -115,7 +115,7 @@ async function installProject(instId, id, opts = {}, ui, seen = new Set()) {
   const installed = [m.name]
 
   // обязательные зависимости (relationType 3)
-  for (const d of file.dependencies || []) {
+  for (const d of opts.fileId ? [] : file.dependencies || []) {
     if (d.relationType !== 3) continue
     try { installed.push(...await installProject(instId, d.modId, {}, ui, seen)) } catch (e) { console.warn('cf dependency', e.message) }
   }

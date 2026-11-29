@@ -26,6 +26,7 @@ const project = id => apiCached(`/project/${encodeURIComponent(id)}`, 5 * 60 * 1
 const projects = ids => ids.length ? api(`/projects?ids=${encodeURIComponent(JSON.stringify(ids))}`) : []
 const members = id => apiCached(`/project/${encodeURIComponent(id)}/members`, 30 * 60 * 1000)
 const version = id => apiCached(`/version/${encodeURIComponent(id)}`, 30 * 60 * 1000)
+const versionsBulk = ids => ids.length ? api(`/versions?ids=${encodeURIComponent(JSON.stringify(ids))}`) : []
 const tags = async () => ({
   categories: await apiCached('/tag/category', 24 * 3600e3),
   loaders: await apiCached('/tag/loader', 24 * 3600e3),
@@ -101,8 +102,8 @@ async function installProject(instId, projectId, opts = {}, ui, seen = new Set()
   updateStats(s => { s.modsInstalled = (s.modsInstalled || 0) + 1 })
   const installed = [proj.title]
 
-  // обязательные зависимости
-  for (const dep of ver.dependencies || []) {
+  // обязательные зависимости (noDeps — когда весь список модов уже известен, например из кода сборки)
+  for (const dep of opts.noDeps ? [] : ver.dependencies || []) {
     if (dep.dependency_type !== 'required') continue
     try {
       if (dep.project_id) installed.push(...await installProject(instId, dep.project_id, { versionId: dep.version_id && !dep.project_id ? dep.version_id : undefined }, ui, seen))
@@ -179,4 +180,4 @@ async function applyUpdates(instId, updates, ui) {
   })
 }
 
-module.exports = { search, project, projects, members, version, tags, projectVersions, random, installProject, identifyContent, checkUpdates, applyUpdates, pickVersion, safeJoin, loadersFor }
+module.exports = { search, project, projects, members, version, versionsBulk, tags, projectVersions, random, installProject, identifyContent, checkUpdates, applyUpdates, pickVersion, safeJoin, loadersFor }

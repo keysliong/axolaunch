@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, nativeImage } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, nativeImage, clipboard } = require('electron')
 const { t: tr } = require('./i18n')
 const path = require('path')
 const fs = require('fs')
@@ -22,6 +22,15 @@ const game = require('./game')
 const doctor = require('./doctor')
 const curseforge = require('./curseforge')
 const java = require('./java')
+const updater = require('./updater')
+const discord = require('./discord')
+const share = require('./share')
+const importers = require('./importers')
+const skins = require('./skins')
+
+// ссылки axolaunch://i/<код> открывают импорт сборки по коду
+if (app.isPackaged) app.setAsDefaultProtocolClient('axolaunch')
+else if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient('axolaunch', process.execPath, [path.resolve(process.argv[1])])
 
 let win = null
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data) }
@@ -54,18 +63,20 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url) } })
 }
 
+const linkArg = argv => argv.find(a => /^axolaunch:\/\//i.test(a))
 function fileArg(argv) {
   return argv.find(a => /\.mrpack$/i.test(a) && fs.existsSync(a))
 }
 app.on('second-instance', (_, argv) => {
   if (win) { if (win.isMinimized()) win.restore(); win.focus() }
   const f = fileArg(argv); if (f) send('open-file', f)
+  const l = linkArg(argv); if (l) send('open-link', l)
 })
 
 tasks.bus.on('update', list => send('tasks:update', list))
 game.bus.on('log', d => send('game:log', d))
 game.bus.on('exit', d => { send('game:exit', d); if (win && store.getSettings().onLaunch === 'minimize') win.restore() })
-game.bus.on('state', d => send('game:state', d))
+game.bus.on('state', d => { send('game:state', d); updatePresence(d) })
 game.bus.on('fatal', d => send('game:fatal', d))
 game.bus.on('achievement', k => send('achievement', k))
 
@@ -74,6 +85,33 @@ function checkCollector() {
   const s = store.getStats()
   if ((s.modsInstalled || 0) >= 10) game.unlock('modder')
   if ((s.modsInstalled || 0) >= 100) game.unlock('hoarder')
+}
+
+// Discord: «Играет в …» пока идёт игра, иначе «Выбирает сборку»
+function updatePresence(list = game.runningList()) {
+  const run = list[0]
+  if (!run) return discord.setStatus(null)
+  let inst; try { inst = instances.get(run.id) } catch { return discord.setStatus(null) }
+  let mods = 0; try { mods = fs.readdirSync(path.join(instances.dirOf(run.id), 'mods')).filter(f => f.endsWith('.jar')).length } catch {}
+  discord.setStatus(inst, { start: run.start, mods })
+}
+function configureDiscord() {
+  const s = store.getSettings()
+  discord.configure({ on: s.discordRpc !== false, id: s.discordClientId })
+  updatePresence()
+}
+
+// все скриншоты всех сборок
+function allScreenshots() {
+  const out = []
+  for (const inst of instances.list()) for (const s of instances.listScreenshots(inst.id)) out.push({ ...s, inst: inst.id, instName: inst.name })
+  return out.sort((a, b) => b.mtime - a.mtime)
+}
+const shotPath = (id, name) => {
+  const dir = path.join(instances.dirOf(id), 'screenshots')
+  const full = path.resolve(dir, name)
+  if (!full.startsWith(path.resolve(dir) + path.sep)) throw new Error('bad path')
+  return full
 }
 
 async function createAndInstall(opts) {
@@ -92,6 +130,65 @@ const API = {
   'app:openExternal': url => { if (/^https?:\/\//.test(url)) shell.openExternal(url) },
   'app:openData': () => shell.openPath(store.P.root),
   'app:pendingFile': () => fileArg(process.argv) || null,
+  'app:pendingLink': () => linkArg(process.argv) || null,
+  'app:copyText': text => { clipboard.writeText(String(text)); return true },
+
+  // обновления лаунчера
+  'update:check': () => updater.check(),
+  'update:install': () => tasks.runTask(tr('Обновление Axolaunch'), t => updater.install(t)),
+
+  // Discord
+  'discord:status': () => discord.status(),
+  'discord:configure': () => { configureDiscord(); return discord.status() },
+
+  // скриншоты
+  'screenshots:all': () => allScreenshots(),
+  'screenshots:copy': (id, name) => { clipboard.writeImage(nativeImage.createFromPath(shotPath(id, name))); return true },
+  'screenshots:show': (id, name) => shell.showItemInFolder(shotPath(id, name)),
+  'screenshots:open': (id, name) => shell.openPath(shotPath(id, name)),
+  'screenshots:delete': (id, name) => shell.trashItem(shotPath(id, name)),
+
+  // поделиться сборкой
+  'share:create': id => share.create(id),
+  'share:decode': code => share.decode(code),
+  'share:import': code => tasks.runTask(tr('Сборка по коду'), async t => {
+    const r = await share.importCode(code, t)
+    installer.installRuntimeTask(r.inst.id, tr('Установка «{name}»', { name: r.inst.name })).catch(() => {})
+    checkCollector()
+    return r
+  }),
+
+  // импорт из других лаунчеров
+  'import:scan': () => importers.scan(),
+  'import:pickFolder': async () => {
+    const r = await dialog.showOpenDialog(win, { title: tr('Папка сборки'), properties: ['openDirectory'] })
+    return r.canceled ? null : importers.detect(r.filePaths[0])
+  },
+  'import:run': (src, opts) => tasks.runTask(tr('Импорт «{name}»', { name: src.name }), async t => {
+    const inst = await importers.importInto(src, opts, t)
+    t.update(0.95, tr('Поиск модов на Modrinth…'))
+    try { await modrinth.identifyContent(inst.id) } catch {}
+    installer.installRuntimeTask(inst.id, tr('Установка «{name}»', { name: inst.name })).catch(() => {})
+    checkCollector()
+    return inst
+  }),
+
+  // скины
+  'skins:list': () => skins.list(),
+  'skins:current': () => skins.current(),
+  'skins:pick': async () => {
+    const r = await dialog.showOpenDialog(win, { title: tr('Файл скина'), filters: [{ name: 'PNG', extensions: ['png'] }], properties: ['openFile', 'multiSelections'] })
+    let list = skins.list()
+    for (const f of r.canceled ? [] : r.filePaths) list = skins.addFile(f)
+    return list
+  },
+  'skins:addFile': (file, opts) => skins.addFile(file, opts),
+  'skins:save': (dataUrl, opts) => skins.saveFromData(dataUrl, opts),
+  'skins:byName': nick => skins.byName(nick),
+  'skins:remove': id => skins.remove(id),
+  'skins:update': (id, patch) => skins.update(id, patch),
+  'skins:apply': id => skins.apply(id),
+  'skins:cape': id => skins.setCape(id),
 
   'settings:get': () => store.getSettings(),
   'settings:set': patch => store.setSettings(patch),
@@ -264,5 +361,7 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(full).toString())
   })
   createWindow()
+  setTimeout(() => updater.cleanup(), 15000)
+  setTimeout(configureDiscord, 3000)
 })
 app.on('window-all-closed', () => app.quit())

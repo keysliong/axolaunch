@@ -51,6 +51,9 @@ const DEFAULT_SETTINGS = {
   concurrency: 8,
   showSnapshots: false,
   discordStyleStatus: true,
+  autoUpdate: true,
+  discordRpc: true,
+  discordClientId: '',
 }
 
 let settings = { ...DEFAULT_SETTINGS, ...readJson(P.settings, {}) }
