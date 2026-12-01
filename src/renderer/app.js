@@ -214,7 +214,14 @@ document.addEventListener('drop', async e => {
   if (!files.length) return
   const packs = files.filter(f => /\.mrpack$/i.test(f))
   for (const p of packs) await importMrpack(p)
-  const jars = files.filter(f => /\.(jar|zip)$/i.test(f))
+  // .zip со сборкой (mods/, manifest.json…) — импорт; обычный ресурспак или шейдер — в сборку
+  const zips = []
+  for (const f of files.filter(f => /\.zip$/i.test(f))) {
+    let kind = 'unknown'
+    try { kind = (await call('zip:analyze', f, { quick: true })).kind } catch {}
+    if (kind !== 'unknown') { const { importZipDialog } = await import('./actions.js'); importZipDialog(f) } else zips.push(f)
+  }
+  const jars = [...files.filter(f => /\.jar$/i.test(f)), ...zips]
   if (jars.length) {
     const id = state.route.name === 'instance' ? state.route.params.id : null
     if (!id) return toast(t('Откройте сборку'), t('Чтобы добавить файлы, перетащите их на страницу сборки'), 'error')

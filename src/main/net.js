@@ -7,7 +7,7 @@ const { pipeline } = require('stream/promises')
 const { currentSignal, throwIfCancelled, isCancel } = require('./tasks')
 const { t } = require('./i18n')
 
-const UA = 'Axolaunch/1.3.0 (minecraft launcher)'
+const UA = 'Axolaunch/1.3.1 (minecraft launcher)'
 const STALL_MS = 30000 // если 30 с не пришло ни байта — соединение считаем зависшим
 
 /** fetch, который отменяется задачей и обрывается при зависании (без данных STALL_MS) */

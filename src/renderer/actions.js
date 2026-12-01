@@ -21,7 +21,7 @@ export function instanceMenu(x, y, inst) {
     { icon: 'folder', label: t('Открыть папку'), action: () => call('instances:openFolder', inst.id) },
     { icon: 'copy', label: t('Дублировать'), action: async () => { await call('instances:duplicate', inst.id); await refreshInstances(); render(); toast(t('Сборка скопирована'), '', 'success') } },
     { icon: 'share', label: t('Поделиться кодом'), action: () => import('./sharing.js').then(m => m.shareDialog(inst.id)) },
-    { icon: 'upload', label: t('Экспорт в .mrpack'), action: () => exportDialog(inst.id) },
+    { icon: 'upload', label: t('Экспорт (.mrpack / .zip)'), action: () => exportDialog(inst.id) },
     { icon: 'refresh', label: t('Переустановить файлы игры'), action: () => call('instances:repair', inst.id).catch(errToast) },
     '-',
     { icon: 'trash', label: t('Удалить'), danger: true, action: () => deleteInstance(inst) },
@@ -56,7 +56,7 @@ export async function openCreate(preset = {}) {
   const { el, close } = modal({
     title: t('Новая сборка'), wide: true,
     body: `
-      <div class="tabs" style="margin-bottom:4px"><button class="tab active" data-mode="new">${icon('plus')}${t('Создать')}</button><button class="tab" data-mode="import">${icon('download')}${t('Импорт .mrpack')}</button><button class="tab" data-mode="code">${icon('share')}${t('По коду')}</button><button class="tab" data-mode="launchers">${icon('importIc')}${t('Из другого лаунчера')}</button><button class="tab" data-mode="browse">${icon('compass')}${t('Готовые сборки')}</button></div>
+      <div class="tabs" style="margin-bottom:4px"><button class="tab active" data-mode="new">${icon('plus')}${t('Создать')}</button><button class="tab" data-mode="import">${icon('download')}${t('Импорт файла')}</button><button class="tab" data-mode="code">${icon('share')}${t('По коду')}</button><button class="tab" data-mode="launchers">${icon('importIc')}${t('Из другого лаунчера')}</button><button class="tab" data-mode="browse">${icon('compass')}${t('Готовые сборки')}</button></div>
       <div data-pane="new" class="col" style="gap:14px">
         <div class="row" style="gap:14px;align-items:flex-start">
           <div class="col" style="gap:6px;align-items:center"><div id="ci-preview"></div></div>
@@ -79,7 +79,7 @@ export async function openCreate(preset = {}) {
       <div data-pane="import" class="col" hidden>
         <div class="card drop-zone" id="ci-drop">
           <div class="drop-ic">${icon('package')}</div>
-          <h3>${t('Перетащите сюда .mrpack')}</h3>
+          <h3>${t('Перетащите сюда .mrpack или .zip')}</h3>
           <p class="muted">${t('или')}</p>
           <button class="btn primary" id="ci-pick">${icon('folder')}${t('Выбрать файл')}</button>
         </div>
@@ -156,6 +156,8 @@ export async function openCreate(preset = {}) {
 }
 
 export async function importMrpack(path) {
+  if (!path) { path = await call('pack:pick').catch(errToast); if (!path) return }
+  if (/\.zip$/i.test(path)) return importZipDialog(path)
   try {
     const inst = await call('mrpack:import', path || null)
     if (!inst) return
@@ -166,13 +168,58 @@ export async function importMrpack(path) {
   } catch (e) { errToast(e, t('Импорт не удался')) }
 }
 
+/** Импорт сборки из .zip: показываем, что нашли, и даём поправить версию */
+export async function importZipDialog(file) {
+  const name = file.split(/[\\/]/).pop()
+  const { el, close } = modal({
+    title: t('Импорт {name}', { name }), wide: true,
+    body: `<div id="iz-body"><div class="spinner"></div><p class="muted" style="text-align:center">${t('Смотрю, что внутри: определяю версию игры и загрузчик по модам…')}</p></div>`,
+    foot: `<button class="btn" data-x>${t('Отмена')}</button><button class="btn primary" id="iz-go" disabled>${icon('download')}${t('Импортировать')}</button>`,
+  })
+  el.querySelector('[data-x]').onclick = close
+  let info
+  try { info = await call('zip:analyze', file) } catch (e) { close(); return errToast(e, t('Импорт не удался')) }
+  if (info.kind === 'mrpack') { close(); try { const inst = await call('mrpack:import', file); await refreshInstances(); toast(t('Сборка импортирована'), inst.name, 'success'); navigate('instance', { id: inst.id }) } catch (e) { errToast(e) } return }
+  const KIND = { folder: t('Папка игры'), curseforge: t('Сборка CurseForge'), prism: 'Prism / MultiMC', axolaunch: 'Axolaunch' }
+  const mcAll = await call('versions:minecraft').catch(() => ({ versions: [] }))
+  const rel = mcAll.versions.filter(v => v.type === 'release').map(v => v.id)
+  const c = info.counts
+  el.querySelector('#iz-body').innerHTML = `
+    <div class="iz-kind">${icon('package')}<div><b>${esc(KIND[info.kind] || info.kind)}</b><div class="dim">${[[c.mods, t('модов')], [c.resourcepacks, t('ресурспаков')], [c.shaderpacks, t('шейдеров')], [c.config, t('файлов настроек')], [c.saves, t('файлов миров')]].filter(x => x[0]).map(x => x[0] + ' ' + x[1]).join(' · ')}${info.cfFiles ? ' · ' + t('{n} модов скачается с CurseForge', { n: info.cfFiles }) : ''}</div></div></div>
+    <label class="field">${t('Название')}<input class="input" id="iz-name" value="${esc(info.name)}"></label>
+    <div class="field" style="font-weight:600;font-size:13px">${t('Загрузчик')}</div>
+    <div class="loader-pick">${Object.entries(LOADERS).map(([k, v]) => `<button data-loader="${k}" class="${k === info.loader ? 'on' : ''}">${icon(k)}${v}</button>`).join('')}</div>
+    <label class="field">${t('Версия Minecraft')}<select class="select" id="iz-mc">${[...new Set([info.mcVersion, ...info.candidates, ...rel].filter(Boolean))].map(v => `<option ${v === info.mcVersion ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    ${info.guessed ? `<div class="share-warn">${icon('info')}<span>${info.mcVersion ? t('В архиве не указана версия — определил по модам: {v}, {loader}. Если ошибся, поправьте.', { v: esc(info.mcVersion), loader: esc(LOADERS[info.loader] || info.loader) }) : t('Не удалось определить версию по модам — выберите её вручную.')}</span></div>` : ''}
+    ${info.kind === 'curseforge' && info.cfFiles ? `<p class="dim" style="font-size:12px;margin:0">${t('Моды из манифеста скачаются с CurseForge — для этого нужен API-ключ.')}</p>` : ''}`
+  let loader = info.loader
+  on(el, '[data-loader]', 'click', (_, b) => { loader = b.dataset.loader; el.querySelectorAll('[data-loader]').forEach(x => x.classList.toggle('on', x === b)) })
+  const go = el.querySelector('#iz-go')
+  go.disabled = false
+  go.onclick = async () => {
+    const opts = { name: el.querySelector('#iz-name').value.trim() || info.name, mcVersion: el.querySelector('#iz-mc').value, loader, loaderVersion: loader === info.loader && el.querySelector('#iz-mc').value === info.mcVersion ? info.loaderVersion : '' }
+    if (info.kind === 'curseforge' && info.cfFiles) { const { ensureSource } = await import('./sources.js'); await ensureSource('curseforge').catch(() => {}) }
+    close()
+    toast(t('Импортирую сборку'), t('Прогресс — в загрузках слева внизу'), 'info', 'download')
+    try {
+      const r = await call('zip:import', file, opts)
+      await refreshInstances()
+      if (r.failed.length) toast(t('Не всё удалось скачать'), r.failed.slice(0, 3).join('; '), 'error')
+      else { toast(t('Сборка импортирована'), r.inst.name, 'success'); confetti(20) }
+      navigate('instance', { id: r.inst.id })
+    } catch (e) { errToast(e, t('Импорт не удался')) }
+  }
+}
+
 export async function exportDialog(id) {
   const inst = await call('instances:get', id)
   const tree = await call('instances:tree', id)
   const defaults = new Set(['mods', 'config', 'resourcepacks', 'shaderpacks', 'options.txt', 'defaultconfigs', 'kubejs', 'servers.dat'])
   const { el, close } = modal({
-    title: t('Экспорт в .mrpack'), wide: true,
+    title: t('Экспорт сборки'), wide: true,
     body: `
+      <div class="seg ex-fmt">${[['mrpack', '.mrpack', t('Modrinth: моды ссылками, файл маленький')], ['folder', '.zip', t('Папка игры: всё внутри, открывается где угодно')], ['curseforge', 'CurseForge .zip', t('Для CurseForge App: моды CurseForge ссылками')]].map(([k, n, d], i) => `<button class="${i === 0 ? 'on' : ''}" data-fmt="${k}" data-tip="${esc(d)}">${n}</button>`).join('')}</div>
+      <p class="dim" id="ex-fmt-d" style="margin:0;font-size:12px"></p>
       <div class="row"><label class="field grow">${t('Название')}<input class="input" id="ex-name" value="${esc(inst.modpack?.name || inst.name)}"></label>
       <label class="field" style="width:140px">${t('Версия')}<input class="input" id="ex-ver" value="${esc(inst.modpack?.version || '1.0.0')}"></label></div>
       <label class="field">${t('Описание')}<input class="input" id="ex-sum" value="${esc(inst.modpack?.summary || '')}" placeholder="${t('Коротко о сборке')}"></label>
@@ -181,10 +228,15 @@ export async function exportDialog(id) {
         <label><input type="checkbox" data-path="${esc(n.path)}" ${defaults.has(n.path) ? 'checked' : ''}>${icon(n.dir ? 'folder' : 'file', 'tree-ic')} ${esc(n.path)}${n.dir ? ` <span class="dim">(${n.children.length})</span>` : ''}</label>
         ${n.dir && n.children.length && n.children.length <= 400 ? `<div class="children" hidden>${n.children.map(c => `<label><input type="checkbox" data-path="${esc(c)}" data-parent="${esc(n.path)}" ${defaults.has(n.path) ? 'checked' : ''}>${esc(c.split('/').pop())}</label>`).join('')}</div>` : ''}`).join('')}
       </div>
-      <p class="dim" style="margin:0;font-size:12px">${t('Моды, ресурспаки и шейдеры с Modrinth попадут в манифест ссылками, остальное — в overrides. Двойной клик по папке раскрывает её.')}</p>`,
+      <p class="dim" style="margin:0;font-size:12px">${t('Двойной клик по папке раскрывает её.')}</p>`,
     foot: `<button class="btn" data-c>${t('Отмена')}</button><button class="btn primary" id="ex-go">${icon('upload')}${t('Экспортировать')}</button>`,
   })
   el.querySelector('[data-c]').onclick = close
+  let fmt = 'mrpack'
+  const FMT_D = { mrpack: t('Моды, ресурспаки и шейдеры с Modrinth попадут в манифест ссылками, остальное — в overrides. Открывается в Axolaunch, Modrinth App и Prism.'), folder: t('Обычный архив с папками mods, config и остальными. Его можно распаковать в любой лаунчер или открыть в Axolaunch — версия сохранится.'), curseforge: t('manifest.json и overrides: моды, скачанные с CurseForge, попадут ссылками, остальные — файлами. Открывается в CurseForge App и Prism.') }
+  const showFmt = () => { el.querySelector('#ex-fmt-d').textContent = FMT_D[fmt] }
+  showFmt()
+  on(el, '[data-fmt]', 'click', (_, b) => { fmt = b.dataset.fmt; el.querySelectorAll('[data-fmt]').forEach(x => x.classList.toggle('on', x === b)); showFmt() })
   on(el, '.tree > label', 'dblclick', (e, l) => { const ch = l.nextElementSibling; if (ch?.classList.contains('children')) ch.hidden = !ch.hidden })
   on(el, 'input[data-path]', 'change', (e, cb) => {
     if (!cb.dataset.parent) $$(`input[data-parent="${CSS.escape(cb.dataset.path)}"]`, el).forEach(c => c.checked = cb.checked)
@@ -199,8 +251,14 @@ export async function exportDialog(id) {
     if (!include.length) return toast(t('Ничего не выбрано'), '', 'error')
     close()
     try {
-      const r = await call('mrpack:export', id, { name: el.querySelector('#ex-name').value, version: el.querySelector('#ex-ver').value, summary: el.querySelector('#ex-sum').value, include })
-      if (r) { toast(t('Сборка экспортирована'), t('{a} файлов с Modrinth, {b} в overrides', { a: r.fromModrinth, b: r.overrides }), 'success'); confetti(15) }
+      const opts = { name: el.querySelector('#ex-name').value, version: el.querySelector('#ex-ver').value, summary: el.querySelector('#ex-sum').value, include }
+      if (fmt === 'mrpack') {
+        const r = await call('mrpack:export', id, opts)
+        if (r) { toast(t('Сборка экспортирована'), t('{a} файлов с Modrinth, {b} в overrides', { a: r.fromModrinth, b: r.overrides }), 'success'); confetti(15) }
+      } else {
+        const r = await call('zip:export', id, { ...opts, format: fmt })
+        if (r) { toast(t('Сборка экспортирована'), fmt === 'curseforge' ? t('{a} модов CurseForge ссылками, {b} файлов в overrides', { a: r.linked, b: r.overrides }) : t('{n} файлов в архиве', { n: r.files }), 'success'); confetti(15) }
+      }
     } catch (e) { errToast(e, t('Экспорт не удался')) }
   }
 }

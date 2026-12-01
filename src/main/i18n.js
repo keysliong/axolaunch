@@ -137,6 +137,14 @@ const EN = {
   "Импорт «{name}»": "Importing “{name}”",
   "Поиск модов на Modrinth…": "Looking up mods on Modrinth…",
   "Файл скина": "Skin file",
+  // zip
+  "Сборка Minecraft": "Minecraft instance",
+  "В архиве нет папок mods, config, resourcepacks или shaderpacks — это не сборка": "The archive has no mods, config, resourcepacks or shaderpacks folders — it is not an instance",
+  "Подбираю версию {loader}…": "Picking a {loader} version…",
+  "{loader} не поддерживает Minecraft {v}": "{loader} does not support Minecraft {v}",
+  "Распаковка: {n} из {total}": "Unpacking: {n} of {total}",
+  "Для модов CurseForge нужен API-ключ — укажите его в настройках и переустановите сборку": "CurseForge mods need an API key — add it in settings and reinstall the instance",
+  "CurseForge: {n} из {total}": "CurseForge: {n} of {total}",
 }
 
 function lang() {

@@ -27,6 +27,7 @@ const discord = require('./discord')
 const share = require('./share')
 const importers = require('./importers')
 const skins = require('./skins')
+const zippack = require('./zippack')
 
 // ссылки axolaunch://i/<код> открывают импорт сборки по коду
 if (app.isPackaged) app.setAsDefaultProtocolClient('axolaunch')
@@ -313,6 +314,28 @@ const API = {
     game.unlock('packer'); checkCollector()
     installer.installRuntimeTask(inst.id, tr('Установка «{name}»', { name: inst.name })).catch(() => {})
     return inst
+  },
+  // сборки в .zip
+  'pack:pick': async () => {
+    const r = await dialog.showOpenDialog(win, { filters: [{ name: tr('Сборка Minecraft'), extensions: ['mrpack', 'zip'] }], properties: ['openFile'] })
+    return r.canceled ? null : r.filePaths[0]
+  },
+  'zip:analyze': (file, opts) => zippack.analyze(file, opts),
+  'zip:import': async (file, opts) => {
+    const r = await tasks.runTask(tr('Импорт {name}', { name: path.basename(file) }), t => zippack.importZip(file, opts, t))
+    game.unlock('packer'); checkCollector()
+    installer.installRuntimeTask(r.inst.id, tr('Установка «{name}»', { name: r.inst.name })).catch(() => {})
+    return r
+  },
+  'zip:export': async (id, opts) => {
+    const inst = instances.get(id)
+    const suffix = opts.format === 'curseforge' ? '-curseforge' : ''
+    const r = await dialog.showSaveDialog(win, { defaultPath: `${instances.slug(opts.name || inst.name)}-${opts.version || '1.0.0'}${suffix}.zip`, filters: [{ name: 'ZIP', extensions: ['zip'] }] })
+    if (r.canceled) return null
+    const res = await tasks.runTask(tr('Экспорт «{name}»', { name: inst.name }), t => zippack.exportZip(id, { ...opts, dest: r.filePath }, t))
+    game.unlock('exporter')
+    shell.showItemInFolder(r.filePath)
+    return res
   },
   'mrpack:export': async (id, opts) => {
     const inst = instances.get(id)
