@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('axo', {
   // сырой ответ {ok, value, error, cancelled} — флаги ошибок не теряются при передаче через contextBridge
   invoke: (name, ...args) => ipcRenderer.invoke('call', name, ...args),
   on: (channel, fn) => {
-    const allowed = ['tasks:update', 'game:log', 'game:exit', 'game:state', 'game:fatal', 'achievement', 'open-file', 'open-link', 'window:state']
+    const allowed = ['tasks:update', 'game:log', 'game:exit', 'game:state', 'game:fatal', 'achievement', 'open-file', 'open-link', 'window:state', 'friends:state', 'friends:notify', 'friends:open']
     if (!allowed.includes(channel)) return
     const h = (_, d) => fn(d)
     ipcRenderer.on(channel, h)

@@ -21,6 +21,7 @@ export function instanceMenu(x, y, inst) {
     { icon: 'folder', label: t('Открыть папку'), action: () => call('instances:openFolder', inst.id) },
     { icon: 'copy', label: t('Дублировать'), action: async () => { await call('instances:duplicate', inst.id); await refreshInstances(); render(); toast(t('Сборка скопирована'), '', 'success') } },
     { icon: 'share', label: t('Поделиться кодом'), action: () => import('./sharing.js').then(m => m.shareDialog(inst.id)) },
+    { icon: 'users', label: t('Отправить другу'), action: () => import('./views/friends.js').then(m => m.pickFriend(inst.id)) },
     { icon: 'upload', label: t('Экспорт (.mrpack / .zip)'), action: () => exportDialog(inst.id) },
     { icon: 'refresh', label: t('Переустановить файлы игры'), action: () => call('instances:repair', inst.id).catch(errToast) },
     '-',

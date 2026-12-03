@@ -28,6 +28,7 @@ const share = require('./share')
 const importers = require('./importers')
 const skins = require('./skins')
 const zippack = require('./zippack')
+const friends = require('./friends')
 
 // ссылки axolaunch://i/<код> открывают импорт сборки по коду
 if (app.isPackaged) app.setAsDefaultProtocolClient('axolaunch')
@@ -80,6 +81,26 @@ game.bus.on('exit', d => { send('game:exit', d); if (win && store.getSettings().
 game.bus.on('state', d => { send('game:state', d); updatePresence(d) })
 game.bus.on('fatal', d => send('game:fatal', d))
 game.bus.on('achievement', k => send('achievement', k))
+game.bus.on('lan', ({ id, port }) => { try { friends.setHosting(port, instances.get(id)) } catch {} })
+game.bus.on('exit', ({ id }) => { if (!game.runningList().length) { friends.setPlaying(null); friends.closeTunnels() } })
+friends.bus.on('state', d => send('friends:state', d))
+friends.bus.on('notify', d => {
+  send('friends:notify', d)
+  // окно свёрнуто или в фоне — системное уведомление
+  if (!win || win.isDestroyed() || win.isFocused()) return
+  const { Notification } = require('electron')
+  if (!Notification.isSupported()) return
+  const text = {
+    request: [tr('Заявка в друзья'), tr('{name} хочет добавить вас в друзья', { name: d.name })],
+    accepted: [tr('Новый друг'), tr('{name} принял вашу заявку', { name: d.name })],
+    share: [tr('Сборка от друга'), tr('{name} хочет поделиться с вами сборкой «{inst}»', { name: d.name, inst: d.item?.inst?.name || '' })],
+    invite: [tr('Приглашение в игру'), tr('{name} зовёт вас играть в «{inst}»', { name: d.name, inst: d.inst?.name || '' })],
+  }[d.kind]
+  if (!text) return
+  const n = new Notification({ title: text[0], body: text[1], icon: path.join(__dirname, '..', '..', 'assets', 'icon.png') })
+  n.on('click', () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); send('friends:open', d) })
+  n.show()
+})
 
 function checkCollector() {
   if (instances.list().length >= 5) game.unlock('collector')
@@ -91,8 +112,9 @@ function checkCollector() {
 // Discord: «Играет в …» пока идёт игра, иначе «Выбирает сборку»
 function updatePresence(list = game.runningList()) {
   const run = list[0]
-  if (!run) return discord.setStatus(null)
+  if (!run) { friends.setPlaying(null); return discord.setStatus(null) }
   let inst; try { inst = instances.get(run.id) } catch { return discord.setStatus(null) }
+  friends.setPlaying(inst)
   let mods = 0; try { mods = fs.readdirSync(path.join(instances.dirOf(run.id), 'mods')).filter(f => f.endsWith('.jar')).length } catch {}
   discord.setStatus(inst, { start: run.start, mods })
 }
@@ -173,6 +195,40 @@ const API = {
     checkCollector()
     return inst
   }),
+
+  // друзья
+  'friends:status': () => friends.status(),
+  'friends:enable': async on => {
+    store.setSettings({ friendsOn: !!on })
+    if (on) return friends.start()
+    await friends.stop(); return friends.status()
+  },
+  'friends:add': nick => friends.sendRequest(nick),
+  'friends:accept': key => friends.accept(key),
+  'friends:decline': key => friends.decline(key),
+  'friends:cancel': nick => friends.cancelRequest(nick),
+  'friends:remove': key => friends.remove(key),
+  'friends:invite': key => friends.invite(key),
+  'friends:share': (key, instId) => friends.shareInstance(key, instId),
+  'friends:dismiss': id => friends.dismissShare(id),
+  'friends:receive': async id => {
+    const item = friends.status().inbox.find(x => x.id === id)
+    const r = await tasks.runTask(tr('Сборка от {name}', { name: item?.name || '' }), async t => {
+      const file = await friends.fetchShare(id, t)
+      try {
+        const sub = { update: (p, s) => t.update(0.5 + p * 0.5, s), signal: t.signal }
+        return await zippack.importZip(file, { name: item.inst.name }, sub)
+      } finally { fs.rm(file, { force: true }, () => {}) }
+    })
+    friends.dismissShare(id)
+    checkCollector()
+    installer.installRuntimeTask(r.inst.id, tr('Установка «{name}»', { name: r.inst.name })).catch(() => {})
+    return r
+  },
+  'friends:join': async (key, instId) => {
+    const addr = await friends.openTunnel(key)
+    return game.play(instId, { server: addr })
+  },
 
   // скины
   'skins:list': () => skins.list(),
@@ -273,10 +329,10 @@ const API = {
   'game:logs': id => game.logs(id),
 
   'accounts:list': () => accounts.publicList(),
-  'accounts:addOffline': name => accounts.addOffline(name),
-  'accounts:addMicrosoft': () => accounts.addMicrosoft(),
-  'accounts:remove': id => accounts.remove(id),
-  'accounts:setActive': id => accounts.setActive(id),
+  'accounts:addOffline': name => { const r = accounts.addOffline(name); friends.renamed(); return r },
+  'accounts:addMicrosoft': async () => { const r = await accounts.addMicrosoft(); friends.renamed(); return r },
+  'accounts:remove': id => { const r = accounts.remove(id); friends.renamed(); return r },
+  'accounts:setActive': id => { const r = accounts.setActive(id); friends.renamed(); return r },
 
   'modrinth:search': q => modrinth.search(q),
   'modrinth:project': id => String(id).startsWith('cf:') ? curseforge.project(id) : modrinth.project(id),
@@ -386,5 +442,7 @@ app.whenReady().then(() => {
   createWindow()
   setTimeout(() => updater.cleanup(), 15000)
   setTimeout(configureDiscord, 3000)
+  if (store.getSettings().friendsOn) setTimeout(() => friends.start().catch(e => console.warn('friends', e.message)), 1500)
 })
+app.on('before-quit', () => { friends.stop().catch(() => {}) })
 app.on('window-all-closed', () => app.quit())

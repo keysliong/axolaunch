@@ -65,6 +65,7 @@ const SRC = () => ({
   modrinth: ['Modrinth App', 'modrinth'],
   curseforge: ['CurseForge', 'curseforge'],
   prism: ['Prism Launcher', 'box'],
+  multimc: ['MultiMC', 'box'],
   official: [t('Официальный лаунчер / TLauncher'), 'world'],
 })
 
@@ -90,7 +91,7 @@ export async function importLaunchersDialog() {
       return `<div class="il-item">${instIcon({ id: x.name, name: x.name })}<div class="grow"><b>${esc(x.name)}</b><div class="dim">${esc(LOADERS[x.loader] || x.loader)} ${esc(x.mcVersion)} · ${t('{n} модов', { n: x.mods })}${x.worlds ? ' · ' + t('{n} миров', { n: x.worlds }) : ''}</div></div><button class="btn sm primary" data-imp="${i}">${icon('download')}${t('Импорт')}</button></div>`
     }).join('')}</div>`
   }).join('')
-  el.querySelector('#il-body').innerHTML = groups || `<div class="empty" style="padding:24px"><div class="big">${icon('search')}</div>${t('Сборок других лаунчеров не найдено. Укажите папку вручную.')}</div>`
+  el.querySelector('#il-body').innerHTML = groups || `<div class="empty" style="padding:24px"><div class="big">${icon('search')}</div>${t('Сборок других лаунчеров не найдено. Нажмите «Выбрать папку…» и укажите папку MultiMC или нужной сборки.')}</div>`
   const run = async (src, btn) => {
     if (btn) { btn.disabled = true; btn.innerHTML = `<span class="spin"></span>${t('Импорт…')}` }
     try {
@@ -104,7 +105,14 @@ export async function importLaunchersDialog() {
   el.querySelector('#il-folder').onclick = async () => {
     const src = await call('import:pickFolder').catch(errToast)
     if (!src) return
-    if (src.unknown) return toast(t('Формат не распознан'), t('Выберите папку сборки Prism, CurseForge или Modrinth App'), 'error')
-    run(src)
+    if (src.unknown) return toast(t('Формат не распознан'), t('Выберите папку MultiMC, Prism, CurseForge или Modrinth App'), 'error')
+    if (!src.many) return run(src)
+    // выбрали папку MultiMC целиком — показываем все её сборки
+    const body = el.querySelector('#il-body')
+    if (!all.length) body.innerHTML = ''
+    body.insertAdjacentHTML('afterbegin', `<div class="il-group"><h4>${icon('folder')}${esc(src.name)} <span class="dim">· ${src.many.length}</span></h4>${src.many.map(x => {
+      const i = all.push(x) - 1
+      return `<div class="il-item">${instIcon({ id: x.name, name: x.name })}<div class="grow"><b>${esc(x.name)}</b><div class="dim">${esc(LOADERS[x.loader] || x.loader)} ${esc(x.mcVersion)} · ${t('{n} модов', { n: x.mods })}${x.worlds ? ' · ' + t('{n} миров', { n: x.worlds }) : ''}</div></div><button class="btn sm primary" data-imp="${i}">${icon('download')}${t('Импорт')}</button></div>`
+    }).join('')}</div>`)
   }
 }

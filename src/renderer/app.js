@@ -15,8 +15,9 @@ import './views/instance.js'
 import './views/settings.js'
 import './views/screenshots.js'
 import './views/skins.js'
+import { pendingCount } from './views/friends.js'
 
-const TITLES = () => ({ home: t('Главная'), library: t('Библиотека'), discover: t('Каталог'), project: t('Проект'), instance: t('Сборка'), settings: t('Настройки'), screenshots: t('Скриншоты'), skins: t('Скины') })
+const TITLES = () => ({ home: t('Главная'), library: t('Библиотека'), discover: t('Каталог'), project: t('Проект'), instance: t('Сборка'), settings: t('Настройки'), screenshots: t('Скриншоты'), skins: t('Скины'), friends: t('Друзья') })
 
 function renderRail() {
   const r = state.route.name
@@ -28,6 +29,7 @@ function renderRail() {
     <button class="rail-btn ${r === 'home' ? 'active' : ''}" data-nav="home" data-tip="${t('Главная')}">${icon('home')}</button>
     <button class="rail-btn ${r === 'library' || r === 'instance' ? 'active' : ''}" data-nav="library" data-tip="${t('Библиотека')}">${icon('library')}</button>
     <button class="rail-btn ${r === 'discover' || r === 'project' ? 'active' : ''}" data-nav="discover" data-tip="${t('Каталог Modrinth')}">${icon('compass')}</button>
+    <button class="rail-btn ${r === 'friends' ? 'active' : ''}" data-nav="friends" data-tip="${t('Друзья')}">${icon('users')}${pendingCount() ? `<span class="rail-badge">${pendingCount()}</span>` : ''}</button>
     <button class="rail-btn ${r === 'skins' ? 'active' : ''}" data-nav="skins" data-tip="${t('Скины')}">${icon('shirt')}</button>
     <button class="rail-btn ${r === 'screenshots' ? 'active' : ''}" data-nav="screenshots" data-tip="${t('Скриншоты')}">${icon('images')}</button>
     <div class="rail-sep"></div>

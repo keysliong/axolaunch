@@ -145,6 +145,30 @@ const EN = {
   "Распаковка: {n} из {total}": "Unpacking: {n} of {total}",
   "Для модов CurseForge нужен API-ключ — укажите его в настройках и переустановите сборку": "CurseForge mods need an API key — add it in settings and reinstall the instance",
   "CurseForge: {n} из {total}": "CurseForge: {n} of {total}",
+  // friends
+  "Заявка в друзья": "Friend request",
+  "{name} хочет добавить вас в друзья": "{name} wants to add you as a friend",
+  "Новый друг": "New friend",
+  "{name} принял вашу заявку": "{name} accepted your request",
+  "Сборка от друга": "Instance from a friend",
+  "{name} хочет поделиться с вами сборкой «{inst}»": "{name} wants to share the instance “{inst}” with you",
+  "Приглашение в игру": "Game invite",
+  "{name} зовёт вас играть в «{inst}»": "{name} invites you to play “{inst}”",
+  "Сборка от {name}": "Instance from {name}",
+  "Ник: латиница, цифры и _": "Nickname: Latin letters, digits and _",
+  "Это ваш собственный ник": "That is your own nickname",
+  "«{name}» уже у вас в друзьях": "“{name}” is already your friend",
+  "Сначала откройте мир для сети: Esc → «Открыть для сети»": "Open your world to LAN first: Esc → “Open to LAN”",
+  "Друг не в сети": "Your friend is offline",
+  "Друг сейчас не открыл мир для сети": "Your friend has not opened a world to LAN",
+  "Это не ваш друг": "This is not your friend",
+  "Предложение уже недоступно": "The offer is no longer available",
+  "{name} не в сети — попросите его открыть Axolaunch": "{name} is offline — ask them to open Axolaunch",
+  "{name} упаковывает сборку…": "{name} is packing the instance…",
+  "Получаю сборку: {a} из {b} МБ": "Receiving the instance: {a} of {b} MB",
+  "Передача прервалась": "The transfer was interrupted",
+  // friends
+
 }
 
 function lang() {

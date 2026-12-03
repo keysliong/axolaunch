@@ -115,6 +115,12 @@ function unlock(key) {
   if (fresh) bus.emit('achievement', key)
 }
 
+function quickPlay(v) {
+  const m = /^(d+).(d+)/.exec(String(v || ''))
+  if (!m) return /^d{2}wd{2}/.test(v) && Number(v.slice(0, 2)) >= 23
+  return Number(m[1]) > 1 || Number(m[2]) >= 20
+}
+
 async function play(instId, { server } = {}) {
   if (running.has(instId)) throw new Error(tr('Сборка уже запущена'))
   let inst = instances.get(instId)
@@ -149,7 +155,9 @@ async function play(instId, { server } = {}) {
     resolution: win.fullscreen ? { fullscreen: true } : { width: win.width, height: win.height },
     launcherName: 'Axolaunch',
     launcherBrand: 'Axolaunch',
-    server: server ? { ip: server.split(':')[0], port: Number(server.split(':')[1]) || 25565 } : undefined,
+    // 1.20+ понимает только --quickPlayMultiplayer, старые версии — --server/--port
+    server: server && !quickPlay(inst.mcVersion) ? { ip: server.split(':')[0], port: Number(server.split(':')[1]) || 25565 } : undefined,
+    extraMCArgs: server && quickPlay(inst.mcVersion) ? ['--quickPlayMultiplayer', server] : [],
     extraExecOption: { env, windowsHide: false },
   })
 
@@ -168,6 +176,7 @@ async function play(instId, { server } = {}) {
     state.logs.push(...lines)
     if (state.logs.length > 5000) state.logs.splice(0, state.logs.length - 5000)
     state.pending.push(...lines)
+    for (const l of lines) { const m = /Started serving on (d+)|hosted on port (d+)/.exec(l); if (m) bus.emit('lan', { id: instId, port: Number(m[1] || m[2]) }) }
     if (!state.fatal && lines.some(l => FATAL.test(l))) { state.fatal = true; setTimeout(() => bus.emit('fatal', { id: instId }), 1500) }
   }
   proc.stdout?.on('data', onData)

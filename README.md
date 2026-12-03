@@ -28,8 +28,9 @@
 - **Аккаунты Microsoft**: токены шифруются через системное хранилище.
 - **Логи в реальном времени**: фильтр, подсветка ошибок, учёт игрового времени.
 - **Скины**: 3D-превью, своя библиотека, скин по нику и смена скина и плаща у аккаунта Microsoft.
+- **Друзья**: добавляй друзей по нику, смотри, кто во что играет, и заходи в мир друга в один клик, без Hamachi и Radmin VPN. Лаунчеры соединяются напрямую и шифруют трафик. Сборку можно отправить другу целиком, с модами и конфигами: ему придёт уведомление.
 - **Поделиться сборкой**: короткий код или ссылка, по которой друг получит те же моды в один клик.
-- **Импорт из других лаунчеров**: Modrinth App, CurseForge, Prism Launcher, официальный лаунчер и TLauncher.
+- **Импорт из других лаунчеров**: Modrinth App, CurseForge, Prism Launcher, MultiMC, официальный лаунчер и TLauncher.
 - **Галерея скриншотов** всех сборок: просмотр, копирование в буфер, удаление.
 - **Статус в Discord**: какая сборка запущена и сколько в ней модов.
 - **Автообновление**: новая версия ставится по одной кнопке.
@@ -100,7 +101,8 @@ assets/         — иконки приложения
 - **Instance doctor**: when the game crashes, it reads the log, finds the broken mod and offers to fix it with your permission.
 - Every Minecraft version. Vanilla, Fabric, Quilt, Forge and NeoForge. Java is installed automatically.
 - `.mrpack` import and export, update checks, per-instance settings.
-- Skins with 3D preview, share an instance as a code or link, import from Modrinth App, CurseForge, Prism, the official launcher and TLauncher.
+- **Friends**: add friends by nickname and join their world in one click, with no Hamachi or Radmin VPN. Send a whole instance to a friend.
+- Skins with 3D preview, share an instance as a code or link, import from Modrinth App, CurseForge, Prism, MultiMC, the official launcher and TLauncher.
 - Screenshot gallery, Discord Rich Presence, one-click auto-update.
 - 10 themes, custom accent color, fonts, background and CSS. Plus an axolotl pet.
 - Russian and English interface.

@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS = {
   discordStyleStatus: true,
   autoUpdate: true,
   discordRpc: true,
+  friendsOn: false,
   discordClientId: '',
 }
 

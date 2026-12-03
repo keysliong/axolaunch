@@ -87,6 +87,39 @@ function prismAt(base) {
   }
   return out
 }
+// MultiMC (и переносные Prism/PolyMC) не устанавливается: папка лежит там, куда её распаковали.
+// Ищем её в обычных местах и запоминаем папки, которые пользователь указал вручную.
+const isMmcRoot = d => exists(path.join(d, 'instances')) && ['MultiMC.exe', 'multimc.cfg', 'prismlauncher.exe', 'prismlauncher.cfg', 'polymc.exe', 'polymc.cfg', 'MultiMC'].some(f => exists(path.join(d, f)))
+function remembered() { try { return require('./store').getSettings().importRoots || [] } catch { return [] } }
+function remember(dir) {
+  try {
+    const store = require('./store')
+    const list = [...new Set([dir, ...(store.getSettings().importRoots || [])])].slice(0, 10)
+    store.setSettings({ importRoots: list })
+  } catch {}
+}
+function multimcRoots() {
+  const out = new Set(remembered().filter(isMmcRoot))
+  const lad = process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local')
+  const deep = [HOME, path.join(HOME, 'Desktop'), path.join(HOME, 'Downloads'), path.join(HOME, 'Documents'), path.join(HOME, 'OneDrive', 'Desktop'), path.join(HOME, 'OneDrive', 'Рабочий стол'), path.join(HOME, 'Games'), path.join(HOME, 'scoop', 'apps')]
+  const shallow = [APPDATA, lad, path.join(lad, 'Programs'), process.env.ProgramFiles, process.env['ProgramFiles(x86)'], ...['C', 'D', 'E', 'F'].flatMap(l => [l + ':\\', path.join(l + ':\\', 'Games'), path.join(l + ':\\', 'Игры')])].filter(Boolean)
+  const look = (base, depth) => {
+    if (isMmcRoot(base)) out.add(base)
+    if (!depth) return
+    let list = []; try { list = fs.readdirSync(base, { withFileTypes: true }) } catch { return }
+    for (const e of list) {
+      if (!e.isDirectory() || /^(\$|Windows$|node_modules$|AppData$|\.)/i.test(e.name)) continue
+      look(path.join(base, e.name), depth - 1)
+    }
+  }
+  for (const b of deep) look(b, 2)
+  for (const b of shallow) look(b, 1)
+  // стандартные установки уже ищет prism()
+  for (const d of [path.join(APPDATA, 'PrismLauncher'), path.join(APPDATA, 'PolyMC')]) out.delete(d)
+  return [...out]
+}
+const multimc = () => multimcRoots().flatMap(r => prismAt(path.join(r, 'instances')))
+
 const prism = () => [
   ...prismAt(path.join(APPDATA, 'PrismLauncher', 'instances')),
   ...prismAt(path.join(APPDATA, 'PolyMC', 'instances')),
@@ -133,7 +166,7 @@ function official() {
   return out
 }
 
-const SOURCES = { modrinth: modrinthApp, curseforge, prism, official }
+const SOURCES = { modrinth: modrinthApp, curseforge, prism, multimc, official }
 
 /** Найденные сборки во всех лаунчерах */
 function scan() {
@@ -148,6 +181,13 @@ function scan() {
 
 /** Ручной выбор папки: пытаемся понять формат, иначе — просто папка игры */
 function detect(dir) {
+  // папка всего MultiMC/Prism или его instances — показываем все сборки
+  const instDir = isMmcRoot(dir) || exists(path.join(dir, 'instances')) ? path.join(dir, 'instances') : dir
+  const many = prismAt(instDir)
+  if (many.length) {
+    if (instDir !== dir) remember(dir)
+    return many.length === 1 ? many[0] : { many: many.map(x => ({ ...x, mods: countFiles(path.join(x.dir, 'mods')), worlds: countFiles(path.join(x.dir, 'saves'), /.*/) })), name: path.basename(dir) }
+  }
   const pr = prismAt(path.dirname(dir)).find(x => x.dir.startsWith(dir))
   if (pr) return pr
   const cf = readJson(path.join(dir, 'minecraftinstance.json'))
